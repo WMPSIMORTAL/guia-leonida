@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Guia de Leonida</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1317">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Leonida">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="lib/MarkerCluster.css">
+<style>
+/* VOICE: a pocket companion you glance at mid-game; short, direct, Portuguese.
+   IDEA: the folded road map of Leonida with a highlighter: bubbles per neighbourhood, ticks as you go.
+   PICTURE: the community map itself, full screen; bubbles in each category's own colour count what is left in each place.
+   COLOUR and TYPE: Vice sunset pink accent, lagoon teal for done, sand by day, night ink; Barlow Condensed + Barlow.
+   LAYOUT: app shell: header with chapter switch, one view at a time, bottom tab bar, bottom sheet for details. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1ea,#0e1317);--card:light-dark(#fff,#172028);--ink:light-dark(#16181d,#f2eee8);--mut:light-dark(#5b5e66,#a3abb3);--line:light-dark(#e4dcd1,#26323c);--pink:light-dark(#c8175f,#ff5c9a);--pinkbg:light-dark(#fde3ee,#3a1828);--teal:light-dark(#0a7f75,#35d0bf);--tealbg:light-dark(#d9f3ef,#123632);--sea:#2763a1}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh}
+.hd{display:flex;align-items:center;gap:10px;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));background:var(--card);border-bottom:1px solid var(--line);z-index:5}
+.hd h1{font-size:23px;letter-spacing:.2px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd h1 span{color:var(--pink)}
+.sync{font-size:12px;color:var(--mut);display:block;font-family:Barlow,sans-serif;font-weight:500}
+.seg{display:flex;align-items:center;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg small{font-size:13px;color:var(--mut);padding:0 6px 0 4px}
+.seg button{border:0;background:none;min-width:38px;height:38px;border-radius:9px;font-weight:600;font-size:17px}
+.seg button[aria-pressed=true]{background:var(--pink);color:#fff}
+</style>
+<div class="app">
+<header class="hd">
+  <h1>Guia de <span>Leonida</span><small class="sync" id="sync">Salvo neste aparelho</small></h1>
+  <div class="seg" role="group" aria-label="Capítulo atual"><small>Cap.</small><button data-ch="1" aria-pressed="false">1</button><button data-ch="2" aria-pressed="false">2</button><button data-ch="3" aria-pressed="false">3</button></div>
+</header>
+
+<style>
+main{position:relative;overflow:hidden}
+.view{position:absolute;inset:0;overflow:auto;display:none;-webkit-overflow-scrolling:touch}
+.view.on{display:block}
+#v-mapa{overflow:hidden}
+#map{position:absolute;inset:0;background:var(--sea)}
+.chips{position:absolute;top:8px;left:0;right:0;z-index:900;display:flex;gap:6px;overflow-x:auto;padding:0 10px 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 6px;border-radius:18px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:600;box-shadow:0 1px 4px #0003}
+.chip[aria-pressed=false]{opacity:.55;box-shadow:none}
+.chip.txt{padding-left:12px}
+.lt{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font:700 13px/1 Barlow,sans-serif;color:#fff;background:var(--c,#555)}
+.fab{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:16px;z-index:900;height:52px;padding:0 20px;border:0;border-radius:26px;background:var(--pink);color:#fff;font-weight:600;font-size:17px;box-shadow:0 4px 14px #0005}
+.place-ui{display:none}
+body.placing .place-ui{display:block}
+body.placing .fab,body.placing .chips{display:none}
+.cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:900;pointer-events:none}
+.placebar{position:absolute;left:10px;right:10px;top:10px;z-index:901;background:var(--card);border-radius:14px;padding:12px;box-shadow:0 4px 16px #0005}
+.placebar p{margin:0 0 10px;font-size:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.pri{background:var(--pink);border-color:var(--pink);color:#fff}
+.btn.ok{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn.sm{height:36px;padding:0 12px;font-size:14px}
+.bi{background:none;border:0}
+.bgrp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:3px;white-space:nowrap}
+.bub{display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:14px;background:var(--c,#26313b);color:#fff;font:700 14px/1 Barlow,sans-serif;border:2px solid #fff;box-shadow:0 2px 6px #0006}
+.bub.ok{background:#7d8790;min-width:24px;height:24px;font-size:13px}
+.ring{display:block;width:46px;height:46px;border-radius:50%;padding:5px;background:var(--ring);box-shadow:0 2px 8px #0007}
+.ring b{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#1d252d;color:#fff;font:700 15px/1 Barlow,sans-serif;border:2px solid #fff}
+.ring.ok{background:#7d8790}
+.bi em{display:none;position:absolute;top:calc(50% + 18px);left:50%;transform:translateX(-50%);white-space:nowrap;font:600 12px/1.2 Barlow,sans-serif;font-style:normal;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+.z3 .bi em{display:block}
+.pin{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-34px 0 0 -15px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c,#3d4b57);border:2px solid #fff;box-shadow:0 2px 6px #0006}
+.pin.done{background:#7d8790}
+.pin b{display:block;transform:rotate(45deg);color:#fff;font:700 13px/26px Barlow,sans-serif;text-align:center}
+.leaflet-container{font-family:Barlow,sans-serif}
+.leaflet-control-attribution{font-size:11px;max-width:70vw}
+.leaflet-bottom.leaflet-left{margin-bottom:6px}
+.leaflet-control-zoom a{width:40px!important;height:40px!important;line-height:40px!important;font-size:20px!important}
+</style>
+<main>
+<section class="view" id="v-mapa" aria-label="Mapa">
+  <div id="map"></div>
+  <div class="chips" id="chips"></div>
+  <button class="fab" id="fab">+ Pino</button>
+  <svg class="cross place-ui" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="9" fill="none" stroke="#fff" stroke-width="4"/><circle cx="22" cy="22" r="9" fill="none" stroke="#c8175f" stroke-width="2"/><path d="M22 0v12M22 32v12M0 22h12M32 22h12" stroke="#fff" stroke-width="4"/><path d="M22 0v12M22 32v12M0 22h12M32 22h12" stroke="#c8175f" stroke-width="2"/></svg>
+  <div class="placebar place-ui"><p id="placeMsg">Arraste o mapa até a mira ficar em cima do lugar.</p><div class="row"><button class="btn pri" id="placeOk">Marcar aqui</button><button class="btn" id="placeNo">Cancelar</button></div></div>
+</section>
+
+<style>
+.wrap{max-width:760px;margin:0 auto;padding:14px max(14px,env(safe-area-inset-right)) 28px max(14px,env(safe-area-inset-left))}
+.wrap>h2{font-size:30px;margin:4px 0 4px}
+.lead{color:var(--mut);margin:0 0 14px;font-size:15px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.search{flex:1 1 220px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;font-size:16px}
+.tog{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:500}
+.tog input{width:20px;height:20px;accent-color:var(--pink)}
+details.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+details.sec>summary{list-style:none;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;min-height:56px}
+details.sec>summary::-webkit-details-marker{display:none}
+summary h3{font-size:21px}
+.num{font-variant-numeric:tabular-nums;font-weight:600;color:var(--mut);font-size:15px;white-space:nowrap}
+.bar{grid-column:1/-1;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--teal);border-radius:3px}
+.grp{padding:8px 14px 4px;display:flex;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 60%,var(--card))}
+.grp b{font-family:"Barlow Condensed",sans-serif;font-size:18px}
+ul.list{list-style:none;margin:0;padding:0}
+.it{display:grid;grid-template-columns:44px 1fr;gap:4px;padding:8px 12px 8px 6px;border-top:1px solid var(--line)}
+.ck{display:grid;place-items:center;width:44px;height:44px;cursor:pointer}
+.ck input{position:absolute;opacity:0;width:1px;height:1px}
+.ck span{width:24px;height:24px;border-radius:7px;border:2px solid var(--mut);display:grid;place-items:center}
+.ck input:checked+span{background:var(--teal);border-color:var(--teal)}
+.ck input:checked+span::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.ck input:focus-visible+span{outline:3px solid var(--pink);outline-offset:2px}
+.tx{padding-top:10px;cursor:pointer}
+.tx>b{font-weight:600;display:block}
+.it.done .tx>b{text-decoration:line-through;text-decoration-color:var(--teal);color:var(--mut)}
+.tx small{display:block;color:var(--mut);font-size:14px}
+.tx p{margin:4px 0 0;font-size:14.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tx p.o{color:var(--mut)}
+.it.open .tx p{-webkit-line-clamp:unset;display:block}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tag{font-size:12.5px;font-weight:600;border-radius:8px;padding:3px 8px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.tag.dl{background:var(--pinkbg);border-color:transparent;color:var(--pink)}
+.tag.un{border-style:dashed}
+button.tag{cursor:pointer;color:var(--teal)}
+.cnt{display:flex;align-items:center;gap:6px}
+.cnt button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:18px}
+.cnt span{min-width:44px;text-align:center;font-variant-numeric:tabular-nums;font-weight:600}
+.empty{color:var(--mut);padding:14px;margin:0}
+</style>
+<section class="view" id="v-checklist" aria-label="Checklist"><div class="wrap">
+  <h2>Checklist</h2>
+  <p class="lead" id="ckLead"></p>
+  <div class="tools">
+    <input class="search" id="q" type="search" placeholder="Buscar carta, carro, bairro…" aria-label="Buscar">
+    <label class="tog"><input type="checkbox" id="hide"> Ocultar feitos</label>
+    <label class="tog"><input type="checkbox" id="fut"> Capítulos seguintes</label>
+  </div>
+  <div id="ckBody"></div>
+</div></section>
+
+<style>
+.pnr{background:var(--pink);color:#fff;border-radius:16px;padding:16px;margin:6px 0 14px}
+.pnr small{font-size:14px;opacity:.9;display:block}
+.pnr h3{font-size:30px;margin:2px 0 10px}
+.pnr p{margin:6px 0 0;font-size:15px}
+.pnr p b{font-weight:600}
+.dlh{font-family:"Barlow Condensed",sans-serif;font-size:19px;margin:16px 2px 6px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.box .it:first-child{border-top:0}
+</style>
+<section class="view" id="v-alertas" aria-label="Alertas"><div class="wrap" id="alBody"></div></section>
+
+<style>
+.pinrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.pinrow:first-child{border-top:0}
+.pinrow small{display:block;color:var(--mut);font-size:13.5px}
+textarea.io{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px;font:13px/1.4 ui-monospace,monospace}
+.cred{font-size:14px;color:var(--mut)}
+.cred a{color:var(--teal)}
+</style>
+<section class="view" id="v-pinos" aria-label="Meus pinos"><div class="wrap" id="pinBody"></div></section>
+</main>
+
+<style>
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 6px;color:var(--mut);text-decoration:none;font-size:12.5px;font-weight:600;position:relative;min-height:54px}
+.tabs a[aria-current=page]{color:var(--pink)}
+.tabs svg{width:24px;height:24px}
+.badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--pink);color:#fff;font-size:11.5px;line-height:19px;text-align:center}
+.badge:empty{display:none}
+</style>
+<nav class="tabs" aria-label="Seções">
+  <a href="#mapa" data-v="mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Mapa</a>
+  <a href="#checklist" data-v="checklist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6l2 2 3-3M4 13l2 2 3-3M12 7h8M12 14h8M5 20h15"/></svg>Checklist</a>
+  <a href="#alertas" data-v="alertas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5" stroke-linecap="round"/></svg>Alertas<span class="badge" id="bAl"></span></a>
+  <a href="#pinos" data-v="pinos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Meus pinos</a>
+</nav>
+</div>
+
+<style>
+.scrim{position:fixed;inset:0;background:#0007;z-index:1190;display:none}
+.scrim.on{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:1200;max-width:760px;margin:0 auto;background:var(--card);border-radius:20px 20px 0 0;box-shadow:0 -6px 30px #0006;max-height:82dvh;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease}
+.sheet.on{transform:none}
+.sh-hd{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start;padding:14px 14px 10px 16px;border-bottom:1px solid var(--line)}
+.sh-hd h2{font-size:27px}
+.sh-hd p{margin:3px 0 0;color:var(--mut);font-size:14px}
+.x{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:22px;line-height:1}
+.sh-bd{overflow:auto;padding:0 0 max(16px,env(safe-area-inset-bottom))}
+.sh-bd .grp:first-child{border-top:0}
+.form{padding:14px 16px;display:grid;gap:12px}
+.form label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.form input,.form select,.form textarea{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px;font-weight:400}
+.form textarea{height:90px;padding:10px 12px}
+.loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:2000;font:600 18px Barlow,sans-serif;color:var(--mut);text-align:center;padding:20px}
+</style>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shT">
+  <div class="sh-hd"><div><h2 id="shT"></h2><p id="shS"></p></div><button class="x" id="shX" aria-label="Fechar">×</button></div>
+  <div class="sh-bd" id="shB"></div>
+</div>
+<div class="loading" id="loading">Abrindo o mapa de Leonida…</div>
+
+<script src="lib/leaflet.js"></script>
+<script src="lib/leaflet.markercluster.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const KEY = 'leonida-guia-v1';
+const CATS = {
+  missavel: {n: 'Itens que somem', l: '!', c: '#e8590c', chip: 'Alertas'},
+  principal: {n: 'Missões principais', l: 'P', c: '#3d4b57', chip: ''},
+  carta: {n: 'Cartas', l: 'C', c: '#e0457b', chip: 'Cartas'},
+  arma: {n: 'Armas', l: 'A', c: '#4f5b66', chip: 'Armas'},
+  carro: {n: 'Carros raros', l: 'V', c: '#0a7f75', chip: 'Carros'},
+  ouro: {n: 'Carros dourados', l: 'O', c: '#b8860b', chip: 'Dourados'},
+  bunker: {n: 'Bunkers e segredos', l: 'B', c: '#6b5a3e', chip: 'Bunkers'},
+  egg: {n: 'Easter eggs', l: 'E', c: '#7048e8', chip: 'Easter eggs'},
+  missao: {n: 'Missões secundárias', l: 'M', c: '#2f6fb0', chip: 'Missões'},
+  outro: {n: 'Outro', l: '•', c: '#3d4b57'}
+};
+const ORDER = ['missavel', 'principal', 'missao', 'egg', 'carta', 'arma', 'carro', 'ouro', 'bunker'];
+const LAYERS = ['carta', 'egg', 'missao', 'arma', 'carro', 'ouro', 'bunker', 'missavel'];
+const PINCATS = ['outro', 'carta', 'egg', 'arma', 'carro', 'ouro', 'bunker', 'missao'];
+const defaults = () => ({v: 1, ch: 1, done: {}, cnt: {}, pins: [], pos: {},
+  lay: {carta: 1, egg: 1, arma: 1, carro: 1, ouro: 1, bunker: 1, missao: 1, missavel: 1, pin: 1}, fut: 0, hide: 0, ts: 0});
+function normalize(o) {
+  const d = defaults();
+  if (!o || typeof o !== 'object') return d;
+  for (const k in d) if (o[k] !== undefined && typeof o[k] === typeof d[k]) d[k] = o[k];
+  if (!Array.isArray(d.pins)) d.pins = [];
+  d.pins = d.pins.filter(p => p && typeof p.x === 'number' && typeof p.y === 'number');
+  if (![1, 2, 3].includes(d.ch)) d.ch = 1;
+  d.lay = Object.assign(defaults().lay, d.lay);
+  return d;
+}
+let S = defaults();
+try { const raw = localStorage.getItem(KEY); if (raw) S = normalize(JSON.parse(raw)); } catch (e) {}
+
+let D = null, NODE = {}, ITEM = {}, BYNODE = {}, NCH = {};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const rich = s => esc(String(s || '').replace(/&amp;/g, '&')).replace(/&lt;(\/?)(b|i)&gt;/g, '<$1$2>');
+const plain = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
+
+/* ---------- saving: this device first, then the person's own space in the artifact db ---------- */
+let dbRef = null, writing = false, again = false, wTimer = 0;
+function setSync(k) {
+  $('#sync').textContent = {cloud: 'Progresso salvo na sua conta', saving: 'Salvando…', local: 'Salvo neste aparelho'}[k] || '';
+}
+function save() {
+  S.ts = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  if (dbRef) { setSync('saving'); clearTimeout(wTimer); wTimer = setTimeout(flush, 1500); }
+}
+async function flush() {
+  if (!dbRef) return;
+  if (writing) { again = true; return; }
+  writing = true;
+  try { await dbRef.set({s: JSON.stringify(S), ts: S.ts}); setSync('cloud'); }
+  catch (e) {
+    if (e && e.code === 'unavailable') setTimeout(flush, 1500 + Math.random() * 2000);
+    else { dbRef = null; setSync('local'); }
+  }
+  writing = false;
+  if (again) { again = false; flush(); }
+}
+async function initCloud() {
+  if (!window.claude || !claude.use) return;
+  try {
+    const user = await claude.use('user'); if (!user) return;
+    const id = await user.id(); if (!id) return;
+    const db = await claude.use('db'); if (!db) return;
+    const ref = db.doc('data/users/' + id + '/state');
+    const snap = await Promise.race([ref.get(), new Promise((_, rej) => setTimeout(() => rej({code: 'timeout'}), 10000))]);
+    dbRef = ref;
+    const d = snap.exists ? snap.data() : null;
+    if (d && typeof d.s === 'string' && (d.ts || 0) > (S.ts || 0)) {
+      S = normalize(JSON.parse(d.s)); S.ts = d.ts;
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+      renderAll(true);
+      setSync('cloud');
+    } else if (S.ts && (!d || (d.ts || 0) < S.ts)) { setSync('saving'); flush(); }
+    else setSync('cloud');
+  } catch (e) { dbRef = null; setSync('local'); }
+}
+let DL = {save: ({filename, data}) => new Promise(res => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type: 'application/json'})); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); res(); })};
+async function initDownloads() {
+  if (!window.claude || !claude.use) return;
+  try { DL = await claude.use('downloads'); } catch (e) { DL = null; }
+  if (DL && current === 'pinos') renderPins();
+}
+
+/* ---------- visibility rules ---------- */
+function vis(it) {
+  if (it.c === 'principal' && it.ch < S.ch && !S.fut) return false;
+  if (S.fut) return true;
+  if (it.ch > S.ch) return false;
+  if (it.m && it.ch < S.ch && !S.done[it.id]) return false;
+  return true;
+}
+const nodeOpen = nid => S.fut || NCH[nid] <= S.ch;
+function cardInfo(nid) {
+  const n = NODE[nid], det = (BYNODE[nid] || []).filter(i => i.c === 'carta');
+  const und = Math.max(0, n.k - det.length);
+  const extra = Math.min(S.cnt[nid] || 0, und);
+  const got = det.filter(i => S.done[i.id]).length + extra;
+  return {det, und, extra, got, total: n.k};
+}
+function nodeStats(nid) {
+  const by = {}; let pend = 0, total = 0;
+  const add = (cat, t, p) => { total += t; pend += p; if (p) by[cat] = (by[cat] || 0) + p; };
+  if (S.lay.carta && NODE[nid].k && nodeOpen(nid)) { const c = cardInfo(nid); add('carta', c.total, c.total - c.got); }
+  for (const it of BYNODE[nid] || []) {
+    if (it.c === 'carta' || !vis(it)) continue;
+    const cat = it.c === 'missavel' ? (S.lay.missavel ? 'missavel' : null) : (S.lay[it.c] ? it.c : (it.m && S.lay.missavel ? 'missavel' : null));
+    if (cat) add(cat, 1, S.done[it.id] ? 0 : 1);
+  }
+  return {pend, total, by};
+}
+const posOf = nid => S.pos[nid] || (NODE[nid].x == null ? null : [NODE[nid].x, NODE[nid].y]);
+
+/* ---------- map ---------- */
+let map, cluster, pinLayer;
+const ll = (x, y) => L.latLng(y, x);
+const FITPAD = {paddingTopLeft: [10, 56], paddingBottomRight: [10, 76]};
+const chBounds = () => { const v = D.chapters[S.ch].view; return L.latLngBounds(ll(v[0], v[1]), ll(v[2], v[3])); };
+function initMap() {
+  const CRS = L.extend({}, L.CRS.Simple, {transformation: new L.Transformation(1 / 32, 512, -1 / 32, 512)});
+  map = L.map('map', {crs: CRS, minZoom: -1, maxZoom: 6, zoomSnap: 0.25, zoomDelta: 0.5, zoomControl: false,
+    maxBounds: L.latLngBounds(ll(-13000, -11000), ll(5500, 12000)), maxBoundsViscosity: 0.8});
+  L.control.zoom({position: 'bottomleft', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar'}).addTo(map);
+  map.attributionControl.setPrefix(false);
+  L.tileLayer('t/{z}/{x}_{y}.jpg', {tileSize: 1024, minNativeZoom: 0, maxNativeZoom: 4, minZoom: -1, maxZoom: 6, noWrap: true,
+    bounds: L.latLngBounds(ll(-11000, -9300), ll(3800, 10300)),
+    attribution: 'Mapa: Yanis v18 e <a href="https://map.gtadb.org">GTADB.ORG</a>, CC BY 4.0'}).addTo(map);
+  cluster = L.markerClusterGroup({maxClusterRadius: 46, showCoverageOnHover: false, spiderfyOnMaxZoom: true, disableClusteringAtZoom: 4,
+    iconCreateFunction: c => {
+      const by = {}; let s = 0;
+      for (const m of c.getAllChildMarkers()) for (const k in m.options.by || {}) { by[k] = (by[k] || 0) + m.options.by[k]; s += m.options.by[k]; }
+      let acc = 0;
+      const stops = LAYERS.filter(k => by[k]).map(k => { const a = acc; acc += by[k] / s * 360; return `${CATS[k].c} ${a.toFixed(1)}deg ${acc.toFixed(1)}deg`; });
+      const one = Object.keys(by).length === 1 ? CATS[Object.keys(by)[0]].c : '';
+      const ring = stops.length ? `conic-gradient(${stops.join(',')})` : '#7d8790';
+      return L.divIcon({className: 'bi', iconSize: [46, 46], html: `<span class="bgrp"><span class="ring ${s ? '' : 'ok'}" style="--ring:${ring}"><b${one ? ` style="background:${one}"` : ''}>${s || '✓'}</b></span></span>`});
+    }});
+  map.addLayer(cluster);
+  pinLayer = L.layerGroup().addTo(map);
+  map.setView(ll(-3000, 500), 0);
+  const z3 = () => $('#map').classList.toggle('z3', map.getZoom() >= 3);
+  map.on('zoomend', z3); z3();
+}
+function drawMarkers() {
+  if (!map) return;
+  cluster.clearLayers();
+  const ms = [];
+  for (const nid in NODE) {
+    const xy = posOf(nid); if (!xy) continue;
+    const st = nodeStats(nid); if (!st.total) continue;
+    const cats = LAYERS.filter(k => st.by[k]);
+    const inner = st.pend ? cats.map(k => `<span class="bub" data-cat="${k}" style="--c:${CATS[k].c}">${st.by[k]}</span>`).join('') : '<span class="bub ok">✓</span>';
+    const icon = L.divIcon({className: 'bi', iconSize: [30, 30], html: `<span class="bgrp">${inner}</span><em>${esc(NODE[nid].n)}</em>`});
+    const title = NODE[nid].n + ': ' + (st.pend ? cats.map(k => st.by[k] + ' ' + CATS[k].chip.toLowerCase()).join(', ') : 'tudo feito');
+    const m = L.marker(ll(xy[0], xy[1]), {icon, pend: st.pend, by: st.by, title, keyboard: true});
+    m.on('click', e => { const t = e.originalEvent && e.originalEvent.target, b = t && t.closest ? t.closest('[data-cat]') : null; openNode(nid, b ? b.dataset.cat : null); });
+    ms.push(m);
+  }
+  cluster.addLayers(ms);
+  pinLayer.clearLayers();
+  if (S.lay.pin) for (const p of S.pins) {
+    const icon = L.divIcon({className: 'bi', iconSize: [30, 30], html: `<span class="pin ${p.d ? 'done' : ''}" style="--c:${(CATS[p.c] || CATS.outro).c}"><b>${esc((CATS[p.c] || CATS.outro).l)}</b></span>`});
+    L.marker(ll(p.x, p.y), {icon, title: p.n, keyboard: true}).on('click', () => openPin(p.id)).addTo(pinLayer);
+  }
+}
+function renderChips() {
+  const h = LAYERS.map(k => `<button class="chip" data-lay="${k}" aria-pressed="${!!S.lay[k]}"><span class="lt" style="--c:${CATS[k].c}">${CATS[k].l}</span>${CATS[k].chip}</button>`).join('')
+    + `<button class="chip" data-lay="pin" aria-pressed="${!!S.lay.pin}"><span class="lt" style="--c:#3d4b57">•</span>Meus pinos</button>`
+    + `<button class="chip txt" data-fut="1" aria-pressed="${!!S.fut}">Capítulos seguintes</button>`;
+  $('#chips').innerHTML = h;
+}
+
+/* ---------- item rows ---------- */
+function itemRow(it, opts = {}) {
+  const done = !!S.done[it.id];
+  const tags = [];
+  if (it.dl) tags.push(`<span class="tag dl">Prazo: ${esc(it.dl)}</span>`);
+  if (it.p) tags.push(`<span class="tag dl">Ponto sem volta</span>`);
+  if (it.ch > S.ch) tags.push(`<span class="tag">A partir do cap. ${it.ch}</span>`);
+  if (it.u) tags.push(`<span class="tag un">Não confirmado</span>`);
+  if (opts.node !== false && it.a) tags.push(`<button class="tag" data-node="${it.a}" data-cat="${it.m && it.c !== 'missavel' && !S.lay[it.c] ? 'missavel' : it.c}">${esc(NODE[it.a].n)}</button>`);
+  const sub = it.s ? `<small>${rich(it.s)}</small>` : '';
+  const d = it.d ? `<p>${rich(it.d)}</p>` : '';
+  const o = it.o ? `<p class="o">${rich(it.o)}</p>` : '';
+  return `<li class="it ${done ? 'done' : ''}" data-id="${it.id}"><label class="ck"><input type="checkbox" data-ck="${it.id}" ${done ? 'checked' : ''} aria-label="${esc(plain(it.t))}"><span></span></label>`
+    + `<div class="tx"><b>${rich(it.t)}</b>${sub}${d}${o}${tags.length ? `<div class="meta">${tags.join('')}</div>` : ''}</div></li>`;
+}
+function counterRow(nid) {
+  const c = cardInfo(nid);
+  if (!c.und) return '';
+  return `<div class="grp"><span>${c.det.length ? 'Outras ' + c.und + ' cartas sem descrição' : c.und + ' cartas neste lugar (sem descrição ainda)'}</span>`
+    + `<span class="cnt"><button data-cnt="${nid}" data-d="-1" aria-label="Menos uma">−</button><span>${c.extra}/${c.und}</span><button data-cnt="${nid}" data-d="1" aria-label="Mais uma">+</button></span></div>`;
+}
+
+/* ---------- checklist ---------- */
+const OPEN = new Set();
+let q = '';
+function matches(it) {
+  if (!q) return true;
+  const t = (plain(it.t) + ' ' + plain(it.s) + ' ' + plain(it.d) + ' ' + (it.a ? NODE[it.a].n : '')).toLowerCase();
+  return q.split(/\s+/).every(w => t.includes(w));
+}
+function secCounts(cat) {
+  let tot = 0, got = 0;
+  if (cat === 'carta') {
+    for (const nid in NODE) if (NODE[nid].k && nodeOpen(nid)) { const c = cardInfo(nid); tot += c.total; got += c.got; }
+    return [got, tot];
+  }
+  for (const it of D.items) if (it.c === cat && vis(it)) { tot++; if (S.done[it.id]) got++; }
+  return [got, tot];
+}
+function renderChecklist() {
+  $('#hide').checked = !!S.hide; $('#fut').checked = !!S.fut;
+  $('#ckLead').textContent = S.fut ? 'Mostrando tudo, de todos os capítulos.' : `Mostrando o que dá para fazer até o capítulo ${S.ch}. Itens que já sumiram em capítulos anteriores ficam de fora.`;
+  let h = '';
+  for (const cat of ORDER) {
+    const [got, tot] = secCounts(cat);
+    let body = '';
+    if (cat === 'carta') {
+      const nids = Object.keys(NODE).filter(n => NODE[n].k && nodeOpen(n)).sort((a, b) => NODE[a].n.localeCompare(NODE[b].n));
+      for (const nid of nids) {
+        const c = cardInfo(nid);
+        const rows = c.det.filter(it => matches(it) && !(S.hide && S.done[it.id]));
+        const nameHit = q && NODE[nid].n.toLowerCase().includes(q);
+        if (q && !rows.length && !nameHit) continue;
+        if (S.hide && c.got >= c.total) continue;
+        body += `<div class="grp"><b>${esc(NODE[nid].n)}</b><span class="row"><span class="num">${c.got}/${c.total}</span><button class="tag" data-node="${nid}" data-cat="carta">Abrir</button></span></div>`;
+        if (rows.length) body += `<ul class="list">${rows.map(it => itemRow(it, {node: false})).join('')}</ul>`;
+        if (c.und && !q) body += counterRow(nid);
+      }
+    } else {
+      const rows = D.items.filter(it => it.c === cat && vis(it) && matches(it) && !(S.hide && S.done[it.id]));
+      if (rows.length) body = `<ul class="list">${rows.map(it => itemRow(it)).join('')}</ul>`;
+    }
+    if (!body && q) continue;
+    if (!body) body = `<p class="empty">${tot ? 'Tudo feito por aqui.' : (cat === 'principal' && S.ch === 1 ? 'A lista das missões do capítulo 1 ainda não está no guia.' : 'Nada para este capítulo.')}</p>`;
+    const open = OPEN.has(cat) || q ? 'open' : '';
+    h += `<details class="sec" data-sec="${cat}" ${open}><summary><span class="lt" style="--c:${CATS[cat].c}">${CATS[cat].l}</span><h3>${CATS[cat].n}</h3><span class="num" data-num="${cat}">${got}/${tot}</span><span class="bar"><i data-bar="${cat}" style="width:${tot ? Math.round(got / tot * 100) : 0}%"></i></span></summary>${body}</details>`;
+  }
+  $('#ckBody').innerHTML = h || '<p class="empty">Nada encontrado com essa busca.</p>';
+}
+function refreshCounts() {
+  for (const cat of ORDER) {
+    const el = document.querySelector(`[data-num="${cat}"]`); if (!el) continue;
+    const [got, tot] = secCounts(cat);
+    el.textContent = got + '/' + tot;
+    document.querySelector(`[data-bar="${cat}"]`).style.width = (tot ? Math.round(got / tot * 100) : 0) + '%';
+  }
+}
+
+/* ---------- alerts ---------- */
+const MISSIONS = /^(Tourist Trap|Coming Home|Swamped|Clear Skies|Checking Out|The Cartel Heist)/;
+const head = k => MISSIONS.test(k) ? 'Antes de ' + k : (k.startsWith('Fim do cap') ? 'Até o fim do capítulo' : k);
+function alertItems() { return D.items.filter(it => it.ch === S.ch && (it.c === 'missavel' || it.m)); }
+function renderAlerts() {
+  const c = D.chapters[S.ch], list = alertItems();
+  const pend = list.filter(it => !S.done[it.id]).length;
+  let h = `<div class="pnr"><small>Capítulo ${S.ch} · ${esc(c.region)}</small><h3>Ponto sem volta: ${esc(c.pnr)}</h3>`
+    + `<p><b>O que some:</b> ${esc(c.lost)}</p><p><b>O que fica:</b> ${esc(c.kept)}</p>`
+    + `<p><b>Antes de começar:</b> faça um save manual num slot separado. O jogo não tem replay de missões.</p></div>`;
+  h += `<p class="lead">${pend ? `Faltam ${pend} de ${list.length} itens antes de avançar.` : 'Você já pegou tudo o que some neste capítulo.'}</p>`;
+  const groups = {};
+  for (const it of list) { const k = it.dl || c.pnr; (groups[k] = groups[k] || []).push(it); }
+  const keys = Object.keys(groups).sort((a, b) => a.startsWith(c.pnr) - b.startsWith(c.pnr) || a.startsWith('Fim') - b.startsWith('Fim'));
+  for (const k of keys) {
+    const rows = groups[k].slice().sort((a, b) => !!S.done[a.id] - !!S.done[b.id]);
+    h += `<h3 class="dlh">${esc(head(k))}</h3><div class="box"><ul class="list">${rows.map(it => itemRow(it)).join('')}</ul></div>`;
+  }
+  $('#alBody').innerHTML = h;
+}
+function badge() {
+  const n = alertItems().filter(it => !S.done[it.id]).length;
+  $('#bAl').textContent = n ? String(n) : '';
+}
+
+/* ---------- my pins + backup + credits ---------- */
+function renderPins() {
+  const pins = S.pins.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  let h = `<h2>Meus pinos</h2><p class="lead">Seus pinos têm a posição exata que você marcou. Os pinos do guia ficam no centro do bairro.</p>`;
+  h += `<div class="box">${pins.length ? pins.map(p => `<div class="pinrow"><div><b>${esc(p.n)}</b><small>${esc((CATS[p.c] || CATS.outro).n)} · cap. ${p.ch}${p.d ? ' · feito' : ''}${p.o ? ' · ' + esc(p.o) : ''}</small></div><div class="row"><button class="btn sm" data-goto-pin="${p.id}">Ver</button><button class="btn sm" data-edit-pin="${p.id}">Editar</button></div></div>`).join('')
+    : '<p class="empty">Nenhum pino ainda. No mapa, toque em + Pino, arraste até a mira ficar no lugar e confirme.</p>'}</div>`;
+  const unplaced = Object.keys(NODE).filter(n => !posOf(n) && NODE[n].k).sort((a, b) => NODE[a].n.localeCompare(NODE[b].n));
+  if (unplaced.length) {
+    h += `<h3 class="dlh">Lugares sem posição no mapa</h3><p class="lead">O mapa da comunidade ainda não tem estes nomes. Quando passar por um deles no jogo, posicione aqui e as cartas dele aparecem no mapa.</p>`;
+    h += `<div class="box">${unplaced.map(n => `<div class="pinrow"><div><b>${esc(NODE[n].n)}</b><small>${NODE[n].k} carta${NODE[n].k > 1 ? 's' : ''}</small></div><button class="btn sm" data-place-node="${n}">Posicionar</button></div>`).join('')}</div>`;
+  }
+  h += `<h3 class="dlh">Backup do progresso</h3><p class="lead" id="bkLead">${dbRef ? 'Seu progresso fica salvo na sua conta e aparece em qualquer aparelho em que você abrir este guia.' : 'Seu progresso está salvo só neste aparelho. Guarde um backup de vez em quando.'}</p>`
+    + `<div class="row"><button class="btn" id="bkCopy">Copiar backup</button>${DL ? '<button class="btn" id="bkFile">Baixar arquivo</button>' : ''}<button class="btn" id="bkShow">Restaurar backup</button></div>`
+    + `<div id="bkIO"></div>`;
+  h += `<h3 class="dlh">Créditos</h3><p class="cred">Mapa: GTA VI Community Map v18, de Yanis e da comunidade do <a href="https://map.gtadb.org">GTADB.ORG</a>, sob licença <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Neste app o mapa foi recortado, sem a legenda, e dividido em blocos. As posições dos bairros vêm do GTA VI Landmarks Data, também do GTADB.ORG (CC BY 4.0).</p>`
+    + `<p class="cred">Listas e dicas: guias dos capítulos 2 e 3 montados a partir de leonidacards.app, MetaForge, Game Rant, FandomWire e outros; capítulo 1 a partir de Of Zen and Computing, beatcopgame, KeenGamer e MetaForge; easter eggs também de Mobalytics, KeenGamer e EGW (novembro e dezembro de 2026). Itens marcados como não confirmados têm uma única fonte ou relatos conflitantes.</p>`
+    + `<p class="cred">Projeto de fã, não oficial, sem vínculo com a Rockstar Games ou a Take-Two Interactive.</p>`;
+  $('#pinBody').innerHTML = h;
+}
+
+/* ---------- sheet ---------- */
+let sheetCtx = null;
+function openSheet(title, sub, body, ctx) {
+  $('#shT').textContent = title; $('#shS').textContent = sub || ''; $('#shB').innerHTML = body;
+  $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); sheetCtx = ctx || null;
+  $('#shB').scrollTop = 0;
+  setTimeout(() => $('#shX').focus(), 50);
+}
+function closeSheet() { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); sheetCtx = null; }
+function openNode(nid, only, all) {
+  const n = NODE[nid], xy = posOf(nid);
+  const sub = S.pos[nid] ? 'Posição marcada por você' : (xy ? 'Posição aproximada: centro do bairro' : 'Ainda sem posição no mapa');
+  const want = all ? null : (only ? [only] : LAYERS.filter(k => S.lay[k]));
+  const section = it => {
+    if (!want) return it.c;
+    if (!vis(it)) return null;
+    if (want.includes(it.c)) return it.c;
+    if (it.m && want.includes('missavel')) return 'missavel';
+    return null;
+  };
+  let h = '', body = '';
+  if (want && (only || LAYERS.some(k => !S.lay[k]))) h += `<div class="grp"><span>Mostrando só: ${esc(want.map(k => CATS[k].chip).join(', '))}</span></div>`;
+  if (n.k && (!want || (want.includes('carta') && nodeOpen(nid)))) {
+    const c = cardInfo(nid);
+    body += `<div class="grp"><b>Cartas</b><span class="num">${c.got}/${c.total}</span></div>`;
+    if (c.det.length) body += `<ul class="list">${c.det.map(it => itemRow(it, {node: false})).join('')}</ul>`;
+    body += counterRow(nid);
+  }
+  for (const cat of ORDER) {
+    if (cat === 'carta') continue;
+    const rows = (BYNODE[nid] || []).filter(it => it.c !== 'carta' && section(it) === cat);
+    if (rows.length) body += `<div class="grp"><b>${CATS[cat].n}</b><span class="num">${rows.filter(i => S.done[i.id]).length}/${rows.length}</span></div><ul class="list">${rows.map(it => itemRow(it, {node: false})).join('')}</ul>`;
+  }
+  h += body || '<p class="empty">Nada deste filtro neste lugar.</p>';
+  h += `<div class="form">${want ? `<button class="btn" data-node-all="${nid}">Ver tudo deste lugar</button>` : ''}<button class="btn" data-place-node="${nid}">${xy ? 'Ajustar posição no mapa' : 'Posicionar no mapa'}</button></div>`;
+  openSheet(n.n, sub, h, {node: nid});
+}
+function pinForm(p) {
+  const opts = PINCATS.map(k => `<option value="${k}" ${p.c === k ? 'selected' : ''}>${CATS[k].n}</option>`).join('');
+  return `<form class="form" id="pinForm" data-pin="${p.id || ''}" data-x="${p.x}" data-y="${p.y}">
+    <label>Nome<input name="n" required maxlength="80" value="${esc(p.n || '')}" placeholder="Ex.: carta atrás do posto"></label>
+    <label>Tipo<select name="c">${opts}</select></label>
+    <label>Capítulo<select name="ch">${[1, 2, 3].map(c => `<option value="${c}" ${(p.ch || S.ch) === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    <label>Anotação<textarea name="o" maxlength="400" placeholder="Como chegar, código, horário…">${esc(p.o || '')}</textarea></label>
+    ${p.id ? `<label class="tog"><input type="checkbox" name="d" ${p.d ? 'checked' : ''}> Já peguei</label>` : ''}
+    <div class="row"><button class="btn pri" type="submit">Salvar pino</button>${p.id ? '<button class="btn" type="button" id="pinDel">Apagar</button>' : ''}</div>
+  </form>`;
+}
+function openPin(id) {
+  const p = S.pins.find(x => x.id === id); if (!p) return;
+  openSheet(p.n, 'Seu pino · ' + (CATS[p.c] || CATS.outro).n, pinForm(p), {pin: id});
+}
+
+/* ---------- placing ---------- */
+let placing = null;
+function startPlace(p) {
+  placing = p; closeSheet();
+  goMap();
+  $('#placeMsg').textContent = p.node ? `Arraste o mapa até a mira ficar em cima de ${NODE[p.node].n}.` : 'Arraste o mapa até a mira ficar em cima do lugar.';
+  document.body.classList.add('placing');
+  if (p.node && posOf(p.node)) { const xy = posOf(p.node); map.setView(ll(xy[0], xy[1]), Math.max(map.getZoom(), 3)); }
+}
+function endPlace() { placing = null; document.body.classList.remove('placing'); }
+
+/* ---------- routing ---------- */
+let current = 'mapa', fitted = false;
+function goMap() { if (location.hash !== '#mapa') location.hash = '#mapa'; if (current !== 'mapa') show('mapa'); }
+const dirty = new Set();
+function show(v) {
+  if (!['mapa', 'checklist', 'alertas', 'pinos'].includes(v)) v = 'mapa';
+  current = v;
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  document.querySelectorAll('.tabs a').forEach(a => a.setAttribute('aria-current', a.dataset.v === v ? 'page' : 'false'));
+  if (v === 'mapa' && map) { map.invalidateSize(); if (!fitted) { fitted = true; map.fitBounds(chBounds(), FITPAD); } }
+  if (v === 'checklist') renderChecklist();
+  if (v === 'alertas') renderAlerts();
+  if (v === 'pinos') renderPins();
+}
+function renderAll(fly) {
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.ch === S.ch)));
+  renderChips(); drawMarkers(); badge();
+  if (current !== 'mapa') show(current);
+  if (fly && map) { if (current === 'mapa') map.flyToBounds(chBounds(), Object.assign({duration: 0.8}, FITPAD)); else fitted = false; }
+}
+let rTimer = 0;
+function changed() {
+  save(); badge();
+  clearTimeout(rTimer);
+  rTimer = setTimeout(() => { drawMarkers(); if (current === 'checklist') refreshCounts(); }, 250);
+}
+
+/* ---------- events ---------- */
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.ck) {
+    const id = t.dataset.ck;
+    if (t.checked) S.done[id] = 1; else delete S.done[id];
+    document.querySelectorAll(`.it[data-id="${id}"]`).forEach(li => { li.classList.toggle('done', t.checked); const i = li.querySelector('input'); if (i !== t) i.checked = t.checked; });
+    if (sheetCtx && sheetCtx.node) { const g = $('#shB .grp .num'); if (g && NODE[sheetCtx.node].k) g.textContent = cardInfo(sheetCtx.node).got + '/' + NODE[sheetCtx.node].k; }
+    changed();
+  } else if (t.id === 'hide') { S.hide = t.checked ? 1 : 0; save(); renderChecklist(); }
+  else if (t.id === 'fut') { S.fut = t.checked ? 1 : 0; save(); renderAll(); renderChecklist(); }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('button, .tx, a');
+  if (!b) return;
+  if (b.matches('.tx')) { if (!e.target.closest('button')) b.closest('.it').classList.toggle('open'); return; }
+  if (b.dataset.ch) { S.ch = +b.dataset.ch; save(); renderAll(true); return; }
+  if (b.dataset.lay) { S.lay[b.dataset.lay] = S.lay[b.dataset.lay] ? 0 : 1; save(); renderChips(); drawMarkers(); return; }
+  if (b.dataset.fut) { S.fut = S.fut ? 0 : 1; save(); renderAll(); return; }
+  if (b.dataset.nodeAll) { openNode(b.dataset.nodeAll, null, true); return; }
+  if (b.dataset.node) {
+    const nid = b.dataset.node, xy = posOf(nid), cat = b.dataset.cat || null;
+    if (xy && !b.closest('.grp')) { closeSheet(); goMap(); fitted = true; map.flyTo(ll(xy[0], xy[1]), 4, {duration: 0.6}); setTimeout(() => openNode(nid, cat), 700); }
+    else openNode(nid, cat);
+    return;
+  }
+  if (b.dataset.cnt) {
+    const nid = b.dataset.cnt, c = cardInfo(nid);
+    S.cnt[nid] = Math.max(0, Math.min(c.und, c.extra + (+b.dataset.d)));
+    document.querySelectorAll(`[data-cnt="${nid}"]`).forEach(x => { x.parentElement.querySelector('span').textContent = S.cnt[nid] + '/' + c.und; });
+    if (sheetCtx && sheetCtx.node === nid) { const g = $('#shB .grp .num'); if (g) g.textContent = cardInfo(nid).got + '/' + NODE[nid].k; }
+    changed(); return;
+  }
+  if (b.dataset.placeNode) { startPlace({node: b.dataset.placeNode}); return; }
+  if (b.dataset.gotoPin) { const p = S.pins.find(x => x.id === b.dataset.gotoPin); if (p) { goMap(); fitted = true; map.flyTo(ll(p.x, p.y), 4, {duration: 0.6}); } return; }
+  if (b.dataset.editPin) { openPin(b.dataset.editPin); return; }
+  switch (b.id) {
+    case 'shX': closeSheet(); break;
+    case 'fab': startPlace({pin: 1}); break;
+    case 'placeNo': endPlace(); break;
+    case 'placeOk': {
+      const c = map.getCenter(), x = Math.round(c.lng), y = Math.round(c.lat), p = placing;
+      endPlace();
+      if (p && p.node) { S.pos[p.node] = [x, y]; changed(); drawMarkers(); openNode(p.node, null, true); if (current === 'pinos') renderPins(); }
+      else openSheet('Novo pino', 'Fica salvo com a posição da mira', pinForm({x, y, c: 'outro', ch: S.ch}), {pin: null});
+      break;
+    }
+    case 'pinDel':
+      if (b.dataset.sure) { S.pins = S.pins.filter(p => p.id !== sheetCtx.pin); changed(); drawMarkers(); closeSheet(); if (current === 'pinos') renderPins(); }
+      else { b.dataset.sure = 1; b.textContent = 'Toque de novo para apagar'; b.classList.add('pri'); }
+      break;
+    case 'bkCopy': {
+      const txt = JSON.stringify(S);
+      const done = ok => { b.textContent = ok ? 'Copiado' : 'Copie o texto abaixo'; if (!ok) $('#bkIO').innerHTML = `<textarea class="io" readonly>${esc(txt)}</textarea>`; };
+      try { navigator.clipboard.writeText(txt).then(() => done(true), () => done(false)); } catch (err) { done(false); }
+      break;
+    }
+    case 'bkFile':
+      if (DL) DL.save({filename: 'guia-leonida-backup.json', data: JSON.stringify(S)}).then(() => { b.textContent = 'Arquivo salvo'; }, () => { b.textContent = 'Não foi salvo'; });
+      break;
+    case 'bkShow':
+      $('#bkIO').innerHTML = `<p class="lead" style="margin-top:12px">Cole o texto do backup ou escolha o arquivo. Isso substitui o progresso atual.</p><textarea class="io" id="bkTxt" placeholder='{"v":1,...}'></textarea><div class="row" style="margin-top:8px"><input type="file" id="bkF" accept=".json,application/json"><button class="btn pri" id="bkGo">Restaurar</button></div><p class="lead" id="bkMsg"></p>`;
+      break;
+    case 'bkGo':
+      try {
+        const o = JSON.parse($('#bkTxt').value);
+        if (!o || o.v !== 1 || typeof o.done !== 'object') throw 0;
+        if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toque de novo para substituir'; break; }
+        S = normalize(o); save(); renderAll(true); renderPins();
+      } catch (err) { $('#bkMsg').textContent = 'Esse texto não parece um backup deste guia.'; }
+      break;
+  }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'pinForm') return;
+  e.preventDefault();
+  const f = e.target, fd = new FormData(f), id = f.dataset.pin;
+  const name = String(fd.get('n') || '').trim(); if (!name) return;
+  const data = {n: name.slice(0, 80), c: CATS[fd.get('c')] ? String(fd.get('c')) : 'outro', ch: +fd.get('ch') || S.ch, o: String(fd.get('o') || '').slice(0, 400)};
+  if (id) { const p = S.pins.find(x => x.id === id); if (p) Object.assign(p, data, {d: fd.get('d') ? 1 : 0}); }
+  else S.pins.push(Object.assign({id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), x: +f.dataset.x, y: +f.dataset.y, d: 0, ts: Date.now()}, data));
+  changed(); drawMarkers(); closeSheet(); if (current === 'pinos') renderPins();
+});
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.sec) { d.open ? OPEN.add(d.dataset.sec) : OPEN.delete(d.dataset.sec); } }, true);
+document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value.trim().toLowerCase(); renderChecklist(); } });
+document.addEventListener('change', e => {
+  if (e.target.id !== 'bkF' || !e.target.files[0]) return;
+  e.target.files[0].text().then(t => { $('#bkTxt').value = t; });
+});
+$('#scrim').addEventListener('click', closeSheet);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (placing) endPlace(); else closeSheet(); } });
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+
+/* ---------- start ---------- */
+fetch('data.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
+  D = data;
+  for (const n of D.nodes) NODE[n.id] = n;
+  for (const it of D.items) { ITEM[it.id] = it; if (it.a) (BYNODE[it.a] = BYNODE[it.a] || []).push(it); }
+  for (const nid in NODE) {
+    const chs = (BYNODE[nid] || []).filter(i => i.c === 'carta').map(i => i.ch);
+    NCH[nid] = chs.length ? Math.min(...chs) : (NODE[nid].y != null && NODE[nid].y < -4500 ? 1 : 2);
+  }
+  initMap();
+  renderAll();
+  show(location.hash.slice(1) || 'mapa');
+  $('#loading').remove();
+  initCloud(); initDownloads();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}).catch(err => { $('#loading').textContent = 'Não consegui carregar os dados do guia. Recarregue a página.'; });
+}
+</script>
+</body>
+</html>
