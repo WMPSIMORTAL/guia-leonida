@@ -44,13 +44,19 @@ button{cursor:pointer}
 .sync{font-size:12px;color:var(--mut);display:block;font-family:Barlow,sans-serif;font-weight:500}
 .seg{display:flex;align-items:center;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px}
 .seg small{font-size:13px;color:var(--mut);padding:0 6px 0 4px}
-.seg button{border:0;background:none;min-width:38px;height:38px;border-radius:9px;font-weight:600;font-size:17px}
+.seg button{border:0;background:none;min-width:34px;height:38px;border-radius:9px;font-weight:600;font-size:17px}
 .seg button[aria-pressed=true]{background:var(--pink);color:#fff}
+.seg button.soon{opacity:.38}
+@media (max-width:419px){.seg small{display:none}.seg button{min-width:32px}.hd h1{font-size:21px}}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:1300;max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 6px 24px #0006;font-size:15px}
+.toast[hidden]{display:none}
+.toast span{flex:1}
+.toast button{flex:none;height:40px;padding:0 14px;border-radius:10px;border:0;background:var(--pink);color:#fff;font-weight:600}
 </style>
 <div class="app">
 <header class="hd">
   <h1>Guia de <span>Leonida</span><small class="sync" id="sync">Salvo neste aparelho</small></h1>
-  <div class="seg" role="group" aria-label="Capítulo atual"><small>Cap.</small><button data-ch="1" aria-pressed="false">1</button><button data-ch="2" aria-pressed="false">2</button><button data-ch="3" aria-pressed="false">3</button></div>
+  <div class="seg" id="seg" role="group" aria-label="Capítulo atual"><small>Cap.</small></div>
 </header>
 
 <style>
@@ -217,6 +223,7 @@ textarea.io{width:100%;min-height:110px;border-radius:12px;border:1px solid var(
   <div class="sh-hd"><div><h2 id="shT"></h2><p id="shS"></p></div><button class="x" id="shX" aria-label="Fechar">×</button></div>
   <div class="sh-bd" id="shB"></div>
 </div>
+<div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastB">OK</button></div>
 <div class="loading" id="loading">Abrindo o mapa de Leonida…</div>
 
 <script src="lib/leaflet.js"></script>
@@ -241,21 +248,21 @@ const ORDER = ['missavel', 'principal', 'missao', 'egg', 'carta', 'arma', 'carro
 const LAYERS = ['carta', 'egg', 'missao', 'arma', 'carro', 'ouro', 'bunker', 'missavel'];
 const PINCATS = ['outro', 'carta', 'egg', 'arma', 'carro', 'ouro', 'bunker', 'missao'];
 const defaults = () => ({v: 1, ch: 1, done: {}, cnt: {}, pins: [], pos: {},
-  lay: {carta: 1, egg: 1, arma: 1, carro: 1, ouro: 1, bunker: 1, missao: 1, missavel: 1, pin: 1}, fut: 0, hide: 0, ts: 0});
+  lay: {carta: 1, egg: 1, arma: 1, carro: 1, ouro: 1, bunker: 1, missao: 1, missavel: 1, pin: 1}, fut: 0, hide: 0, seen: 0, ts: 0});
 function normalize(o) {
   const d = defaults();
   if (!o || typeof o !== 'object') return d;
   for (const k in d) if (o[k] !== undefined && typeof o[k] === typeof d[k]) d[k] = o[k];
   if (!Array.isArray(d.pins)) d.pins = [];
   d.pins = d.pins.filter(p => p && typeof p.x === 'number' && typeof p.y === 'number');
-  if (![1, 2, 3].includes(d.ch)) d.ch = 1;
+  if (!(d.ch >= 1)) d.ch = 1;
   d.lay = Object.assign(defaults().lay, d.lay);
   return d;
 }
 let S = defaults();
 try { const raw = localStorage.getItem(KEY); if (raw) S = normalize(JSON.parse(raw)); } catch (e) {}
 
-let D = null, NODE = {}, ITEM = {}, BYNODE = {}, NCH = {};
+let D = null, IDX = null, NODE = {}, ITEM = {}, BYNODE = {}, NCH = {};
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const rich = s => esc(String(s || '').replace(/&amp;/g, '&')).replace(/&lt;(\/?)(b|i)&gt;/g, '<$1$2>');
 const plain = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
@@ -459,7 +466,7 @@ function renderChecklist() {
       if (rows.length) body = `<ul class="list">${rows.map(it => itemRow(it)).join('')}</ul>`;
     }
     if (!body && q) continue;
-    if (!body) body = `<p class="empty">${tot ? 'Tudo feito por aqui.' : (cat === 'principal' && S.ch === 1 ? 'A lista das missões do capítulo 1 ainda não está no guia.' : 'Nada para este capítulo.')}</p>`;
+    if (!body) body = `<p class="empty">${tot ? 'Tudo feito por aqui.' : (cat === 'principal' ? 'A lista de missões deste capítulo ainda não está no guia.' : 'Nada para este capítulo.')}</p>`;
     const open = OPEN.has(cat) || q ? 'open' : '';
     h += `<details class="sec" data-sec="${cat}" ${open}><summary><span class="lt" style="--c:${CATS[cat].c}">${CATS[cat].l}</span><h3>${CATS[cat].n}</h3><span class="num" data-num="${cat}">${got}/${tot}</span><span class="bar"><i data-bar="${cat}" style="width:${tot ? Math.round(got / tot * 100) : 0}%"></i></span></summary>${body}</details>`;
   }
@@ -475,8 +482,8 @@ function refreshCounts() {
 }
 
 /* ---------- alerts ---------- */
-const MISSIONS = /^(Tourist Trap|Coming Home|Swamped|Clear Skies|Checking Out|The Cartel Heist)/;
-const head = k => MISSIONS.test(k) ? 'Antes de ' + k : (k.startsWith('Fim do cap') ? 'Até o fim do capítulo' : k);
+let MT = [];
+const head = k => MT.some(t => k.startsWith(t)) ? 'Antes de ' + k : (k.startsWith('Fim do cap') ? 'Até o fim do capítulo' : k);
 function alertItems() { return D.items.filter(it => it.ch === S.ch && (it.c === 'missavel' || it.m)); }
 function renderAlerts() {
   const c = D.chapters[S.ch], list = alertItems();
@@ -513,6 +520,8 @@ function renderPins() {
   h += `<h3 class="dlh">Backup do progresso</h3><p class="lead" id="bkLead">${dbRef ? 'Seu progresso fica salvo na sua conta e aparece em qualquer aparelho em que você abrir este guia.' : 'Seu progresso está salvo só neste aparelho. Guarde um backup de vez em quando.'}</p>`
     + `<div class="row"><button class="btn" id="bkCopy">Copiar backup</button>${DL ? '<button class="btn" id="bkFile">Baixar arquivo</button>' : ''}<button class="btn" id="bkShow">Restaurar backup</button></div>`
     + `<div id="bkIO"></div>`;
+  if (IDX && IDX.news) h += `<h3 class="dlh">Novidades do guia</h3><div class="box">${IDX.news.map(n => `<div class="pinrow"><div><b>${esc(fmtDate(n.date))}</b><small>${esc(n.text)}</small></div></div>`).join('')}</div>`
+    + `<p class="lead" style="margin-top:8px">Capítulos que ainda vão entrar: ${esc(IDX.chapters.filter(c => c.soon).map(c => c.title).join(', ') || 'nenhum')}.</p>`;
   h += `<h3 class="dlh">Créditos</h3><p class="cred">Mapa: GTA VI Community Map v18, de Yanis e da comunidade do <a href="https://map.gtadb.org">GTADB.ORG</a>, sob licença <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Neste app o mapa foi recortado, sem a legenda, e dividido em blocos. As posições dos bairros vêm do GTA VI Landmarks Data, também do GTADB.ORG (CC BY 4.0).</p>`
     + `<p class="cred">Listas e dicas: guias dos capítulos 2 e 3 montados a partir de leonidacards.app, MetaForge, Game Rant, FandomWire e outros; capítulo 1 a partir de Of Zen and Computing, beatcopgame, KeenGamer e MetaForge; easter eggs também de Mobalytics, KeenGamer e EGW (novembro e dezembro de 2026). Itens marcados como não confirmados têm uma única fonte ou relatos conflitantes.</p>`
     + `<p class="cred">Projeto de fã, não oficial, sem vínculo com a Rockstar Games ou a Take-Two Interactive.</p>`;
@@ -561,7 +570,7 @@ function pinForm(p) {
   return `<form class="form" id="pinForm" data-pin="${p.id || ''}" data-x="${p.x}" data-y="${p.y}">
     <label>Nome<input name="n" required maxlength="80" value="${esc(p.n || '')}" placeholder="Ex.: carta atrás do posto"></label>
     <label>Tipo<select name="c">${opts}</select></label>
-    <label>Capítulo<select name="ch">${[1, 2, 3].map(c => `<option value="${c}" ${(p.ch || S.ch) === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    <label>Capítulo<select name="ch">${Object.keys(D.chapters).map(Number).map(c => `<option value="${c}" ${(p.ch || S.ch) === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
     <label>Anotação<textarea name="o" maxlength="400" placeholder="Como chegar, código, horário…">${esc(p.o || '')}</textarea></label>
     ${p.id ? `<label class="tog"><input type="checkbox" name="d" ${p.d ? 'checked' : ''}> Já peguei</label>` : ''}
     <div class="row"><button class="btn pri" type="submit">Salvar pino</button>${p.id ? '<button class="btn" type="button" id="pinDel">Apagar</button>' : ''}</div>
@@ -597,8 +606,27 @@ function show(v) {
   if (v === 'alertas') renderAlerts();
   if (v === 'pinos') renderPins();
 }
+const fmtDate = s => { const p = String(s).split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : s; };
+let toastFn = null, toastT = 0;
+function toast(msg, onOk) {
+  $('#toastT').textContent = msg; $('#toast').hidden = false; toastFn = onOk || null;
+  clearTimeout(toastT); if (!onOk) toastT = setTimeout(hideToast, 4500);
+}
+function hideToast() { $('#toast').hidden = true; const f = toastFn; toastFn = null; if (f) f(); }
+function renderSeg() {
+  $('#seg').innerHTML = '<small>Cap.</small>' + IDX.chapters.map(c => c.soon
+    ? `<button data-ch="${c.n}" class="soon" aria-pressed="false" aria-label="${esc(c.title)}, em breve">${c.n}</button>`
+    : `<button data-ch="${c.n}" aria-pressed="${c.n === S.ch}" aria-label="${esc(c.title)}">${c.n}</button>`).join('');
+}
+function announce() {
+  if (!S.seen) { S.seen = IDX.v; save(); return; }
+  if (IDX.v > S.seen) {
+    const fresh = IDX.news.filter(n => n.v > S.seen);
+    toast('Guia atualizado: ' + (fresh[0] ? fresh[0].text : ''), () => { S.seen = IDX.v; save(); });
+  }
+}
 function renderAll(fly) {
-  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.ch === S.ch)));
+  renderSeg();
   renderChips(); drawMarkers(); badge();
   if (current !== 'mapa') show(current);
   if (fly && map) { if (current === 'mapa') map.flyToBounds(chBounds(), Object.assign({duration: 0.8}, FITPAD)); else fitted = false; }
@@ -626,7 +654,11 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button, .tx, a');
   if (!b) return;
   if (b.matches('.tx')) { if (!e.target.closest('button')) b.closest('.it').classList.toggle('open'); return; }
-  if (b.dataset.ch) { S.ch = +b.dataset.ch; save(); renderAll(true); return; }
+  if (b.dataset.ch) {
+    const c = IDX.chapters.find(x => x.n === +b.dataset.ch);
+    if (!D.chapters[+b.dataset.ch]) { toast(`O ${c ? c.title.toLowerCase() : 'capítulo'} entra numa próxima atualização do guia.`); return; }
+    S.ch = +b.dataset.ch; save(); renderAll(true); return;
+  }
   if (b.dataset.lay) { S.lay[b.dataset.lay] = S.lay[b.dataset.lay] ? 0 : 1; save(); renderChips(); drawMarkers(); return; }
   if (b.dataset.fut) { S.fut = S.fut ? 0 : 1; save(); renderAll(); return; }
   if (b.dataset.nodeAll) { openNode(b.dataset.nodeAll, null, true); return; }
@@ -648,6 +680,7 @@ document.addEventListener('click', e => {
   if (b.dataset.editPin) { openPin(b.dataset.editPin); return; }
   switch (b.id) {
     case 'shX': closeSheet(); break;
+    case 'toastB': hideToast(); break;
     case 'fab': startPlace({pin: 1}); break;
     case 'placeNo': endPlace(); break;
     case 'placeOk': {
@@ -704,8 +737,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (placin
 window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 
 /* ---------- start ---------- */
-fetch('data.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(data => {
-  D = data;
+const getJSON = u => fetch(u, {cache: 'no-cache'}).then(r => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); });
+getJSON('data/index.json').then(idx => {
+  IDX = idx;
+  return Promise.all([getJSON('data/nodes.json'), ...idx.chapters.filter(c => c.file && !c.soon).map(c => getJSON(c.file))]);
+}).then(([nodes, ...chaps]) => {
+  D = {chapters: {}, nodes, items: []};
+  for (const c of chaps) { D.chapters[c.n] = c; for (const it of c.items || []) D.items.push(it); }
+  if (!D.chapters[S.ch]) S.ch = Math.min(...Object.keys(D.chapters).map(Number));
+  MT = [...new Set(D.items.filter(i => i.c === 'principal').map(i => plain(i.t)).concat(Object.values(D.chapters).map(c => c.pnr)))].sort((a, b) => b.length - a.length);
   for (const n of D.nodes) NODE[n.id] = n;
   for (const it of D.items) { ITEM[it.id] = it; if (it.a) (BYNODE[it.a] = BYNODE[it.a] || []).push(it); }
   for (const nid in NODE) {
@@ -716,6 +756,7 @@ fetch('data.json').then(r => { if (!r.ok) throw new Error(r.status); return r.js
   renderAll();
   show(location.hash.slice(1) || 'mapa');
   $('#loading').remove();
+  announce();
   initCloud(); initDownloads();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }).catch(err => { $('#loading').textContent = 'Não consegui carregar os dados do guia. Recarregue a página.'; });

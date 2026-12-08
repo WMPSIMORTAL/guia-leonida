@@ -1,0 +1,55 @@
+{
+ "v": 4,
+ "chapters": [
+  {
+   "n": 1,
+   "title": "Capítulo 1",
+   "region": "Leonida Keys",
+   "file": "data/cap1.json"
+  },
+  {
+   "n": 2,
+   "title": "Capítulo 2",
+   "region": "Kelly County",
+   "file": "data/cap2.json"
+  },
+  {
+   "n": 3,
+   "title": "Capítulo 3",
+   "region": "Vice City",
+   "file": "data/cap3.json"
+  },
+  {
+   "n": 4,
+   "title": "Capítulo 4",
+   "soon": true
+  },
+  {
+   "n": 5,
+   "title": "Capítulo 5",
+   "soon": true
+  }
+ ],
+ "news": [
+  {
+   "v": 4,
+   "date": "2026-12-08",
+   "text": "O guia agora é dividido em capítulos. Os capítulos 4 e 5 entram aqui assim que estiverem prontos."
+  },
+  {
+   "v": 3,
+   "date": "2026-12-07",
+   "text": "Missões principais e secundárias do capítulo 1 e a nova categoria de easter eggs."
+  },
+  {
+   "v": 2,
+   "date": "2026-12-07",
+   "text": "As bolhas do mapa têm a cor de cada categoria, e a lista de um lugar segue o filtro."
+  },
+  {
+   "v": 1,
+   "date": "2026-12-07",
+   "text": "Primeira versão, com os capítulos 1 a 3."
+  }
+ ]
+}
