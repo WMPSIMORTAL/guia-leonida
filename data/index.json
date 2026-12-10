@@ -1,5 +1,5 @@
 {
- "v": 5,
+ "v": 6,
  "chapters": [
   {
    "n": 1,
@@ -31,6 +31,11 @@
   }
  ],
  "news": [
+  {
+   "v": 6,
+   "date": "2026-12-10",
+   "text": "Cenas de casal: o passo a passo da árvore Old Goliath, o mirante Lovers Lookout e a cena romântica em casa."
+  },
   {
    "v": 5,
    "date": "2026-12-08",
