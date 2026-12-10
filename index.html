@@ -145,6 +145,12 @@ ul.list{list-style:none;margin:0;padding:0}
 .tag{font-size:12.5px;font-weight:600;border-radius:8px;padding:3px 8px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
 .tag.dl{background:var(--pinkbg);border-color:transparent;color:var(--pink)}
 .tag.un{border-style:dashed}
+.mapbtn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:10px;border:1.5px solid var(--teal);background:transparent;color:var(--teal);font-weight:600;font-size:14px;white-space:nowrap}
+.mapbtn small{font-weight:500;color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;max-width:12em}
+.mapbtn.off{border-style:dashed;border-color:var(--mut);color:var(--mut)}
+.it.hl{background:var(--pinkbg);transition:background .6s}
+.ping{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 4px #c8175f;animation:ping 1.2s ease-out 3;pointer-events:none}
+@keyframes ping{from{transform:scale(.4);opacity:1}to{transform:scale(1.4);opacity:0}}
 button.tag{cursor:pointer;color:var(--teal)}
 .cnt{display:flex;align-items:center;gap:6px}
 .cnt button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:18px}
@@ -204,8 +210,10 @@ textarea.io{width:100%;min-height:110px;border-radius:12px;border:1px solid var(
 <style>
 .scrim{position:fixed;inset:0;background:#0007;z-index:1190;display:none}
 .scrim.on{display:block}
+.scrim.clear{background:transparent}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:1200;max-width:760px;margin:0 auto;background:var(--card);border-radius:20px 20px 0 0;box-shadow:0 -6px 30px #0006;max-height:82dvh;display:flex;flex-direction:column;transform:translateY(105%);transition:transform .22s ease}
 .sheet.on{transform:none}
+.sheet.peek{max-height:56dvh}
 .sh-hd{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start;padding:14px 14px 10px 16px;border-bottom:1px solid var(--line)}
 .sh-hd h2{font-size:27px}
 .sh-hd p{margin:3px 0 0;color:var(--mut);font-size:14px}
@@ -411,7 +419,9 @@ function itemRow(it, opts = {}) {
   if (it.p) tags.push(`<span class="tag dl">Ponto sem volta</span>`);
   if (it.ch > S.ch) tags.push(`<span class="tag">A partir do cap. ${it.ch}</span>`);
   if (it.u) tags.push(`<span class="tag un">Não confirmado</span>`);
-  if (opts.node !== false && it.a) tags.push(`<button class="tag" data-node="${it.a}" data-cat="${it.m && it.c !== 'missavel' && !S.lay[it.c] ? 'missavel' : it.c}">${esc(NODE[it.a].n)}</button>`);
+  if (it.a && !opts.sheet) tags.push(posOf(it.a)
+    ? `<button class="mapbtn" data-goto="${it.id}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Ver no mapa${opts.node !== false ? ` <small>${esc(NODE[it.a].n)}</small>` : ''}</button>`
+    : `<button class="mapbtn off" data-place-node="${it.a}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Posicionar ${esc(NODE[it.a].n)}</button>`);
   const sub = it.s ? `<small>${rich(it.s)}</small>` : '';
   const d = it.d ? `<p>${rich(it.d)}</p>` : '';
   const o = it.o ? `<p class="o">${rich(it.o)}</p>` : '';
@@ -457,7 +467,7 @@ function renderChecklist() {
         const nameHit = q && NODE[nid].n.toLowerCase().includes(q);
         if (q && !rows.length && !nameHit) continue;
         if (S.hide && c.got >= c.total) continue;
-        body += `<div class="grp"><b>${esc(NODE[nid].n)}</b><span class="row"><span class="num">${c.got}/${c.total}</span><button class="tag" data-node="${nid}" data-cat="carta">Abrir</button></span></div>`;
+        body += `<div class="grp"><b>${esc(NODE[nid].n)}</b><span class="row"><span class="num">${c.got}/${c.total}</span>${posOf(nid) ? `<button class="mapbtn" data-node="${nid}" data-cat="carta"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Ver no mapa</button>` : `<button class="mapbtn off" data-place-node="${nid}">Posicionar</button>`}</span></div>`;
         if (rows.length) body += `<ul class="list">${rows.map(it => itemRow(it, {node: false})).join('')}</ul>`;
         if (c.und && !q) body += counterRow(nid);
       }
@@ -531,6 +541,7 @@ function renderPins() {
 /* ---------- sheet ---------- */
 let sheetCtx = null;
 function openSheet(title, sub, body, ctx) {
+  $('#sheet').classList.remove('peek'); $('#scrim').classList.remove('clear');
   $('#shT').textContent = title; $('#shS').textContent = sub || ''; $('#shB').innerHTML = body;
   $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); sheetCtx = ctx || null;
   $('#shB').scrollTop = 0;
@@ -549,17 +560,17 @@ function openNode(nid, only, all) {
     return null;
   };
   let h = '', body = '';
-  if (want && (only || LAYERS.some(k => !S.lay[k]))) h += `<div class="grp"><span>Mostrando só: ${esc(want.map(k => CATS[k].chip).join(', '))}</span></div>`;
+  if (want && (only || LAYERS.some(k => !S.lay[k]))) h += `<div class="grp"><span>Mostrando só: ${esc(want.map(k => CATS[k].chip || CATS[k].n).join(', '))}</span></div>`;
   if (n.k && (!want || (want.includes('carta') && nodeOpen(nid)))) {
     const c = cardInfo(nid);
     body += `<div class="grp"><b>Cartas</b><span class="num">${c.got}/${c.total}</span></div>`;
-    if (c.det.length) body += `<ul class="list">${c.det.map(it => itemRow(it, {node: false})).join('')}</ul>`;
+    if (c.det.length) body += `<ul class="list">${c.det.map(it => itemRow(it, {node: false, sheet: true})).join('')}</ul>`;
     body += counterRow(nid);
   }
   for (const cat of ORDER) {
     if (cat === 'carta') continue;
     const rows = (BYNODE[nid] || []).filter(it => it.c !== 'carta' && section(it) === cat);
-    if (rows.length) body += `<div class="grp"><b>${CATS[cat].n}</b><span class="num">${rows.filter(i => S.done[i.id]).length}/${rows.length}</span></div><ul class="list">${rows.map(it => itemRow(it, {node: false})).join('')}</ul>`;
+    if (rows.length) body += `<div class="grp"><b>${CATS[cat].n}</b><span class="num">${rows.filter(i => S.done[i.id]).length}/${rows.length}</span></div><ul class="list">${rows.map(it => itemRow(it, {node: false, sheet: true})).join('')}</ul>`;
   }
   h += body || '<p class="empty">Nada deste filtro neste lugar.</p>';
   h += `<div class="form">${want ? `<button class="btn" data-node-all="${nid}">Ver tudo deste lugar</button>` : ''}<button class="btn" data-place-node="${nid}">${xy ? 'Ajustar posição no mapa' : 'Posicionar no mapa'}</button></div>`;
@@ -579,6 +590,29 @@ function pinForm(p) {
 function openPin(id) {
   const p = S.pins.find(x => x.id === id); if (!p) return;
   openSheet(p.n, 'Seu pino · ' + (CATS[p.c] || CATS.outro).n, pinForm(p), {pin: id});
+}
+
+/* ---------- from a list item to its place on the map ---------- */
+function ping(xy) {
+  const m = L.marker(ll(xy[0], xy[1]), {icon: L.divIcon({className: 'bi', iconSize: [64, 64], html: '<span class="ping"></span>'}), interactive: false, zIndexOffset: 1000}).addTo(map);
+  setTimeout(() => map.removeLayer(m), 3800);
+}
+function goToItem(id) {
+  const it = ITEM[id]; if (!it || !it.a) return;
+  const xy = posOf(it.a); if (!xy) { startPlace({node: it.a}); return; }
+  closeSheet(); goMap(); fitted = true;
+  // the half-height sheet covers the bottom: put the spot in the upper part of the map
+  const Z = 4.5, H = map.getSize().y;
+  const center = map.unproject(map.project(ll(xy[0], xy[1]), Z).add([0, Math.round(H * 0.27)]), Z);
+  map.once('moveend', drawMarkers);  // the cluster layer can lose its bubbles when a fly starts right after the map view reappears
+  map.flyTo(center, Z, {duration: 0.7});
+  setTimeout(() => {
+    ping(xy);
+    openNode(it.a, it.c);
+    $('#sheet').classList.add('peek'); $('#scrim').classList.add('clear');
+    const row = document.querySelector(`#shB .it[data-id="${id}"]`);
+    if (row) { row.classList.add('hl', 'open'); row.scrollIntoView({block: 'start'}); setTimeout(() => row.classList.remove('hl'), 2500); }
+  }, 750);
 }
 
 /* ---------- placing ---------- */
@@ -662,9 +696,10 @@ document.addEventListener('click', e => {
   if (b.dataset.lay) { S.lay[b.dataset.lay] = S.lay[b.dataset.lay] ? 0 : 1; save(); renderChips(); drawMarkers(); return; }
   if (b.dataset.fut) { S.fut = S.fut ? 0 : 1; save(); renderAll(); return; }
   if (b.dataset.nodeAll) { openNode(b.dataset.nodeAll, null, true); return; }
+  if (b.dataset.goto) { goToItem(b.dataset.goto); return; }
   if (b.dataset.node) {
     const nid = b.dataset.node, xy = posOf(nid), cat = b.dataset.cat || null;
-    if (xy && !b.closest('.grp')) { closeSheet(); goMap(); fitted = true; map.flyTo(ll(xy[0], xy[1]), 4, {duration: 0.6}); setTimeout(() => openNode(nid, cat), 700); }
+    if (xy) { closeSheet(); goMap(); fitted = true; map.once('moveend', drawMarkers); map.flyTo(ll(xy[0], xy[1]), 4, {duration: 0.6}); setTimeout(() => openNode(nid, cat), 700); }
     else openNode(nid, cat);
     return;
   }
@@ -676,7 +711,7 @@ document.addEventListener('click', e => {
     changed(); return;
   }
   if (b.dataset.placeNode) { startPlace({node: b.dataset.placeNode}); return; }
-  if (b.dataset.gotoPin) { const p = S.pins.find(x => x.id === b.dataset.gotoPin); if (p) { goMap(); fitted = true; map.flyTo(ll(p.x, p.y), 4, {duration: 0.6}); } return; }
+  if (b.dataset.gotoPin) { const p = S.pins.find(x => x.id === b.dataset.gotoPin); if (p) { goMap(); fitted = true; map.once('moveend', drawMarkers); map.flyTo(ll(p.x, p.y), 4, {duration: 0.6}); } return; }
   if (b.dataset.editPin) { openPin(b.dataset.editPin); return; }
   switch (b.id) {
     case 'shX': closeSheet(); break;
